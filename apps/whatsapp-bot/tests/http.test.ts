@@ -34,6 +34,7 @@ class StubSender implements WhatsAppSender {
 describe("Routes HTTP Express (webhook, simulateur, admin)", () => {
   let baseUrl = "";
   let closeServer: () => Promise<void>;
+  let storage: MemoryStorage;
   const adminToken = "test-admin-token-at-least-24-chars";
   const verifyToken = "verify-token-test";
   const appSecret = "secret-hmac-test";
@@ -48,7 +49,7 @@ describe("Routes HTTP Express (webhook, simulateur, admin)", () => {
       WHATSAPP_APP_SECRET: appSecret,
       ADMIN_TOKEN: adminToken,
     });
-    const storage = new MemoryStorage();
+    storage = new MemoryStorage();
     await storage.init();
     const orchestrator = new ConversationOrchestrator({
       storage,
@@ -118,6 +119,51 @@ describe("Routes HTTP Express (webhook, simulateur, admin)", () => {
     });
     assert.equal(okRes.status, 200);
     assert.equal(await okRes.text(), "EVENT_RECEIVED");
+  });
+
+  it("POST /webhook en mode VERCEL=1 attend le traitement complet avant de répondre 200", async () => {
+    const prevVercel = process.env.VERCEL;
+    process.env.VERCEL = "1";
+    try {
+      const payload = {
+        object: "whatsapp_business_account",
+        entry: [
+          {
+            changes: [
+              {
+                value: {
+                  contacts: [{ wa_id: "237699001122", profile: { name: "Nadia" } }],
+                  messages: [
+                    {
+                      from: "237699001122",
+                      id: "wamid.vercel.test.1",
+                      timestamp: "1700000000",
+                      type: "text",
+                      text: { body: "Quel est le prix de TEACHER ?" },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      };
+      const body = JSON.stringify(payload);
+      const sig = "sha256=" + crypto.createHmac("sha256", appSecret).update(body).digest("hex");
+      const res = await fetch(`${baseUrl}/webhook`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-hub-signature-256": sig },
+        body,
+      });
+      assert.equal(res.status, 200);
+      assert.equal(await res.text(), "EVENT_RECEIVED");
+
+      const messages = await storage.getRecentMessages("teacher", "237699001122", 10);
+      assert.ok(messages.some((m) => m.role === "assistant" && m.content.includes("Quel est le prix de TEACHER ?")));
+    } finally {
+      if (prevVercel === undefined) delete process.env.VERCEL;
+      else process.env.VERCEL = prevVercel;
+    }
   });
 
   it("POST /simulate/message gère le dialogue, l'escalade et la reprise via /admin", async () => {
