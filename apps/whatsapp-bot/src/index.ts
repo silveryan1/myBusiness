@@ -1,4 +1,5 @@
 import "dotenv/config";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import express from "express";
 import { createAiProvider } from "./ai";
 import { loadConfig } from "./config";
@@ -102,4 +103,21 @@ if (require.main === module) {
     logger.error("Erreur fatale au démarrage", { error: err instanceof Error ? err.message : String(err) });
     process.exit(1);
   });
+}
+
+let serverlessPromise: ReturnType<typeof createServer> | null = null;
+
+function getServerlessServer() {
+  if (!serverlessPromise) {
+    serverlessPromise = createServer().catch((err) => {
+      serverlessPromise = null;
+      throw err;
+    });
+  }
+  return serverlessPromise;
+}
+
+export default async function handler(req: IncomingMessage, res: ServerResponse) {
+  const { app } = await getServerlessServer();
+  return app(req as never, res as never);
 }
