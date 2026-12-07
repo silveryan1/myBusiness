@@ -12,7 +12,8 @@ export class PostgresStorage implements StorageAdapter {
     this.pool = new Pool({
       connectionString: databaseUrl,
       ssl: { rejectUnauthorized: false },
-      max: 5,
+      max: process.env.VERCEL === "1" ? 2 : 5,
+      idleTimeoutMillis: 10000,
     });
   }
 

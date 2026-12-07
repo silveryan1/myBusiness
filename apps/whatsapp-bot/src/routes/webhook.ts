@@ -28,20 +28,15 @@ export function createWebhookRouter(
     return res.status(403).send("Forbidden");
   });
 
-  router.post("/", (req: RawBodyRequest, res: Response) => {
+  router.post("/", async (req: RawBodyRequest, res: Response) => {
     const sig = req.header("x-hub-signature-256");
     if (!verifyMetaSignature(req.rawBody, sig, config.whatsapp.appSecret)) {
       logger.warn("Signature Meta X-Hub-Signature-256 invalide");
       return res.status(401).json({ error: "Invalid signature" });
     }
 
-    // Accusé de réception rapide exigé par Meta Cloud API
-    res.status(200).send("EVENT_RECEIVED");
-
     const inbound = parseWhatsAppWebhook(req.body, config.defaultTenantId);
-    if (!inbound.length) return;
-
-    void (async () => {
+    const processBatch = async () => {
       for (const msg of inbound) {
         try {
           await orchestrator.processInbound(msg);
@@ -54,7 +49,22 @@ export function createWebhookRouter(
           });
         }
       }
-    })();
+    };
+
+    // En mode serverless (Vercel), attendre la fin du traitement avant de clore la réponse HTTP
+    if (process.env.VERCEL === "1") {
+      if (inbound.length) {
+        await processBatch();
+      }
+      return res.status(200).send("EVENT_RECEIVED");
+    }
+
+    // Accusé de réception rapide exigé par Meta Cloud API sur serveur persistant
+    res.status(200).send("EVENT_RECEIVED");
+
+    if (inbound.length) {
+      void processBatch();
+    }
   });
 
   return router;
