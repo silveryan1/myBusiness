@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { Pool } from "pg";
 import { logger } from "../logger";
 import { ConversationState, ConversationStatus, EscalationRecord, StoredMessage } from "../types";
-import { StorageAdapter } from "./interface";
+import { CleanupPolicy, CleanupResult, StorageAdapter } from "./interface";
 
 export class PostgresStorage implements StorageAdapter {
   readonly persistent = true;
@@ -47,6 +47,10 @@ export class PostgresStorage implements StorageAdapter {
       );
       CREATE INDEX IF NOT EXISTS idx_wa_messages_lookup
         ON wa_messages (tenant_id, contact_id, id DESC);
+      CREATE INDEX IF NOT EXISTS idx_wa_messages_created_at
+        ON wa_messages (created_at);
+      CREATE INDEX IF NOT EXISTS idx_wa_processed_events_created_at
+        ON wa_processed_events (created_at);
 
       CREATE TABLE IF NOT EXISTS wa_escalations (
         id UUID PRIMARY KEY,
@@ -202,5 +206,27 @@ export class PostgresStorage implements StorageAdapter {
       resolved: row.resolved,
       createdAt: new Date(row.created_at).toISOString(),
     }));
+  }
+
+  async cleanupExpired(policy: CleanupPolicy): Promise<CleanupResult> {
+    const [msgRes, evtRes, escRes] = await Promise.all([
+      this.pool.query(
+        `DELETE FROM wa_messages WHERE created_at < NOW() - make_interval(days => $1)`,
+        [policy.messageDays]
+      ),
+      this.pool.query(
+        `DELETE FROM wa_processed_events WHERE created_at < NOW() - make_interval(days => $1)`,
+        [policy.eventDays]
+      ),
+      this.pool.query(
+        `DELETE FROM wa_escalations WHERE resolved = TRUE AND created_at < NOW() - make_interval(days => $1)`,
+        [policy.escalationDays]
+      ),
+    ]);
+    return {
+      deletedMessages: msgRes.rowCount ?? 0,
+      deletedEvents: evtRes.rowCount ?? 0,
+      deletedEscalations: escRes.rowCount ?? 0,
+    };
   }
 }

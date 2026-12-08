@@ -1,5 +1,17 @@
 import { ConversationState, ConversationStatus, EscalationRecord, MessageRole, StoredMessage } from "../types";
 
+export interface CleanupPolicy {
+  messageDays: number;
+  eventDays: number;
+  escalationDays: number;
+}
+
+export interface CleanupResult {
+  deletedMessages: number;
+  deletedEvents: number;
+  deletedEscalations: number;
+}
+
 export interface StorageAdapter {
   readonly persistent: boolean;
   init(): Promise<void>;
@@ -25,4 +37,7 @@ export interface StorageAdapter {
   /** Journalisation des escalades humaines. */
   createEscalation(record: Omit<EscalationRecord, "id" | "createdAt" | "resolved">): Promise<EscalationRecord>;
   listEscalations(tenantId?: string, onlyOpen?: boolean): Promise<EscalationRecord[]>;
+
+  /** Purge des données expirées selon la politique de rétention. */
+  cleanupExpired(policy: CleanupPolicy): Promise<CleanupResult>;
 }

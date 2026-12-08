@@ -214,4 +214,38 @@ describe("Routes HTTP Express (webhook, simulateur, admin)", () => {
     const dAfter = (await simAfterResume.json()) as { status: string };
     assert.equal(dAfter.status, "replied");
   });
+
+  it("GET /admin/cleanup et MemoryStorage.cleanupExpired purgent les anciens messages selon la rétention", async () => {
+    await storage.appendMessage({
+      tenantId: "teacher",
+      contactId: "237699009900",
+      role: "user",
+      content: "Message très récent",
+    });
+    const internalMessages = (storage as unknown as { messages: Map<string, Array<{ createdAt: string }>> }).messages;
+    internalMessages.set("teacher::237600000000", [
+      {
+        createdAt: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000).toISOString(),
+      },
+    ]);
+
+    const unauthCleanup = await fetch(`${baseUrl}/admin/cleanup`);
+    assert.equal(unauthCleanup.status, 401);
+
+    const cleanupRes = await fetch(`${baseUrl}/admin/cleanup`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(cleanupRes.status, 200);
+    const body = (await cleanupRes.json()) as {
+      success: boolean;
+      deletedMessages: number;
+      policy: { messageDays: number };
+    };
+    assert.equal(body.success, true);
+    assert.equal(body.policy.messageDays, 30);
+    assert.equal(body.deletedMessages, 1);
+
+    const recent = await storage.getRecentMessages("teacher", "237699009900", 10);
+    assert.equal(recent.length, 1);
+  });
 });

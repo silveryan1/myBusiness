@@ -88,8 +88,18 @@ async function main() {
     });
   });
 
+  const cleanupTimer = setInterval(() => {
+    storage.cleanupExpired(config.retention).catch((err) => {
+      logger.warn("Erreur purge périodique", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
+  }, 24 * 60 * 60 * 1000);
+  cleanupTimer.unref();
+
   const shutdown = async () => {
     logger.info("Arrêt du serveur...");
+    clearInterval(cleanupTimer);
     server.close();
     await storage.close();
     process.exit(0);

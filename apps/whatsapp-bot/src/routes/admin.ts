@@ -2,18 +2,24 @@ import crypto from "crypto";
 import { NextFunction, Request, Response, Router } from "express";
 import { AppConfig } from "../config";
 import { listTenants } from "../knowledge/registry";
+import { logger } from "../logger";
 import { StorageAdapter } from "../storage";
 
-function requireAdmin(adminToken: string) {
+function tokenMatches(provided: string, expected: string): boolean {
+  return (
+    Boolean(expected) &&
+    Boolean(provided) &&
+    provided.length === expected.length &&
+    crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expected))
+  );
+}
+
+function requireAdmin(adminToken: string, cronSecret = "") {
   return (req: Request, res: Response, next: NextFunction) => {
     const auth = req.header("authorization") || "";
     const provided = auth.startsWith("Bearer ") ? auth.slice(7) : "";
-    if (
-      !adminToken ||
-      !provided ||
-      provided.length !== adminToken.length ||
-      !crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(adminToken))
-    ) {
+    const allowCron = req.method === "GET" && req.path === "/cleanup" && tokenMatches(provided, cronSecret);
+    if (!tokenMatches(provided, adminToken) && !allowCron) {
       return res.status(401).json({ error: "Non autorisé" });
     }
     return next();
@@ -22,7 +28,7 @@ function requireAdmin(adminToken: string) {
 
 export function createAdminRouter(config: AppConfig, storage: StorageAdapter): Router {
   const router = Router();
-  router.use(requireAdmin(config.adminToken));
+  router.use(requireAdmin(config.adminToken, config.cronSecret));
 
   router.get("/status", (_req, res) => {
     res.json({
@@ -60,6 +66,23 @@ export function createAdminRouter(config: AppConfig, storage: StorageAdapter): R
     await storage.setConversationStatus(tenantId, contactId, "bot_active");
     res.json({ success: true, tenantId, contactId, status: "bot_active" });
   });
+
+  const handleCleanup = async (_req: Request, res: Response) => {
+    const result = await storage.cleanupExpired(config.retention);
+    logger.info("Purge périodique exécutée", {
+      policy: config.retention,
+      ...result,
+    });
+    res.json({
+      success: true,
+      policy: config.retention,
+      ...result,
+      timestamp: new Date().toISOString(),
+    });
+  };
+
+  router.get("/cleanup", handleCleanup);
+  router.post("/cleanup", handleCleanup);
 
   return router;
 }
