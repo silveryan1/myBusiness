@@ -18,10 +18,21 @@ export interface AppConfig {
   };
   databaseUrl: string;
   adminToken: string;
+  cronSecret: string;
+  retention: {
+    messageDays: number;
+    eventDays: number;
+    escalationDays: number;
+  };
   alerts: {
     adminWhatsapp: string;
     webhookUrl: string;
   };
+}
+
+function parsePositiveInt(raw: string | undefined, fallback: number): number {
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1 ? n : fallback;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -60,6 +71,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     databaseUrl: env.DATABASE_URL || "",
     adminToken,
+    cronSecret: env.CRON_SECRET || "",
+    retention: {
+      messageDays: parsePositiveInt(env.MESSAGE_RETENTION_DAYS, 30),
+      eventDays: parsePositiveInt(env.EVENT_RETENTION_DAYS, 7),
+      escalationDays: parsePositiveInt(env.ESCALATION_RETENTION_DAYS, 90),
+    },
     alerts: {
       adminWhatsapp: env.ADMIN_ALERT_WHATSAPP || "",
       webhookUrl: env.ALERT_WEBHOOK_URL || "",

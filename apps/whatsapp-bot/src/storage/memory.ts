@@ -1,10 +1,12 @@
 import crypto from "crypto";
 import { ConversationState, ConversationStatus, EscalationRecord, StoredMessage } from "../types";
-import { StorageAdapter } from "./interface";
+import { CleanupPolicy, CleanupResult, StorageAdapter } from "./interface";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export class MemoryStorage implements StorageAdapter {
   readonly persistent = false;
-  private events = new Set<string>();
+  private events = new Map<string, number>();
   private conversations = new Map<string, ConversationState>();
   private messages = new Map<string, StoredMessage[]>();
   private escalations: EscalationRecord[] = [];
@@ -20,7 +22,7 @@ export class MemoryStorage implements StorageAdapter {
   async claimEvent(tenantId: string, eventId: string): Promise<boolean> {
     const k = `${tenantId}::${eventId}`;
     if (this.events.has(k)) return false;
-    this.events.add(k);
+    this.events.set(k, Date.now());
     return true;
   }
 
@@ -85,5 +87,36 @@ export class MemoryStorage implements StorageAdapter {
       if (onlyOpen && e.resolved) return false;
       return true;
     });
+  }
+
+  async cleanupExpired(policy: CleanupPolicy): Promise<CleanupResult> {
+    const now = Date.now();
+    const msgCutoff = now - policy.messageDays * DAY_MS;
+    const evtCutoff = now - policy.eventDays * DAY_MS;
+    const escCutoff = now - policy.escalationDays * DAY_MS;
+
+    let deletedMessages = 0;
+    for (const [k, list] of this.messages.entries()) {
+      const kept = list.filter((m) => Date.parse(m.createdAt) >= msgCutoff);
+      deletedMessages += list.length - kept.length;
+      if (kept.length) this.messages.set(k, kept);
+      else this.messages.delete(k);
+    }
+
+    let deletedEvents = 0;
+    for (const [k, ts] of this.events.entries()) {
+      if (ts < evtCutoff) {
+        this.events.delete(k);
+        deletedEvents++;
+      }
+    }
+
+    const beforeEsc = this.escalations.length;
+    this.escalations = this.escalations.filter(
+      (e) => !e.resolved || Date.parse(e.createdAt) >= escCutoff
+    );
+    const deletedEscalations = beforeEsc - this.escalations.length;
+
+    return { deletedMessages, deletedEvents, deletedEscalations };
   }
 }

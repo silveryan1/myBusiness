@@ -15,5 +15,11 @@
       "entrypoint": "src/index.ts",
       "buildCommand": "npm install --include=dev && npm run build"
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/admin/cleanup",
+      "schedule": "0 3 * * *"
+    }
+  ]
 }

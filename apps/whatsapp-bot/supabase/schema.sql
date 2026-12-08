@@ -32,6 +32,12 @@ CREATE TABLE IF NOT EXISTS wa_messages (
 CREATE INDEX IF NOT EXISTS idx_wa_messages_lookup
   ON wa_messages (tenant_id, contact_id, id DESC);
 
+CREATE INDEX IF NOT EXISTS idx_wa_messages_created_at
+  ON wa_messages (created_at);
+
+CREATE INDEX IF NOT EXISTS idx_wa_processed_events_created_at
+  ON wa_processed_events (created_at);
+
 CREATE TABLE IF NOT EXISTS wa_escalations (
   id              UUID PRIMARY KEY,
   tenant_id       TEXT NOT NULL,
