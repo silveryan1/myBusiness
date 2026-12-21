@@ -49,7 +49,6 @@ export class DefaultEscalationNotifier implements EscalationNotifier {
         `Client : ${record.contactName ? `${record.contactName} (${record.contactId})` : record.contactId}`,
         `Motif : ${record.reason}`,
         `Message : "${record.triggerMessage.slice(0, 220)}"`,
-        `Le bot est en pause sur cette conversation.`,
       ].join("\n");
 
       try {

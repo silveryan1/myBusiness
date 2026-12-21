@@ -58,30 +58,14 @@ export class ConversationOrchestrator {
       return { status: "duplicate_ignored" };
     }
 
-    // 2. Vérification du statut de conversation (pause si déjà transférée à un humain)
-    const existing = await this.storage.getConversation(tenant.id, msg.from);
-    if (existing?.status === "human_handoff") {
-      await this.storage.appendMessage({
-        tenantId: tenant.id,
-        contactId: msg.from,
-        role: "user",
-        content: msg.text || `[${msg.unsupportedKind ?? "media"}]`,
-        externalMessageId: msg.messageId,
-      });
-      logger.info("Conversation en transfert humain — réponse automatique suspendue", {
-        tenantId: tenant.id,
-        contactId: msg.from,
-      });
-      return { status: "handoff_active" };
-    }
-
-    // 3. Limitation de débit par contact
+    // 2. Limitation de débit par contact
     if (!this.rateLimiter.allow(tenant.id, msg.from)) {
       logger.warn("Limitation de débit atteinte", { tenantId: tenant.id, contactId: msg.from });
       return { status: "rate_limited" };
     }
 
     // Met à jour l'état de la conversation (bot_active)
+    const existing = await this.storage.getConversation(tenant.id, msg.from);
     await this.storage.upsertConversation({
       tenantId: tenant.id,
       contactId: msg.from,
@@ -186,7 +170,6 @@ export class ConversationOrchestrator {
     reason: string,
     simulatorMode?: boolean
   ): Promise<ProcessResult> {
-    await this.storage.setConversationStatus(tenantId, msg.from, "human_handoff", reason);
     const record = await this.storage.createEscalation({
       tenantId,
       contactId: msg.from,
