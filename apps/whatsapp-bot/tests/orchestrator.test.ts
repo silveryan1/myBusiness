@@ -158,7 +158,7 @@ describe("ConversationOrchestrator (Pilote TEACHER)", () => {
     assert.equal(ai.lastRequest.history[0].content, "Je suis en Terminale C");
   });
 
-  it("escalade un incident de paiement et suspend les réponses automatiques", async () => {
+  it("escalade un incident de paiement tout en gardant le chat actif sans mise en pause", async () => {
     const storage = new MemoryStorage();
     const ai = new FakeAiProvider();
     const sender = new SpySender();
@@ -176,18 +176,19 @@ describe("ConversationOrchestrator (Pilote TEACHER)", () => {
 
     assert.equal(res1.status, "escalated");
     assert.equal(sender.sent.length, 1);
+    assert.ok(!res1.replyText?.includes("en pause"));
 
     const res2 = await orchestrator.processInbound({
       messageId: "pay2",
       tenantId: "teacher",
       from: "237690000001",
       type: "text",
-      text: "Mon numéro est 690000001 à 14h20",
+      text: "Quels sont les examens disponibles ?",
       timestamp: new Date().toISOString(),
     });
 
-    assert.equal(res2.status, "handoff_active");
-    assert.equal(sender.sent.length, 1);
+    assert.equal(res2.status, "replied");
+    assert.equal(sender.sent.length, 2);
 
     const escalations = await storage.listEscalations("teacher", true);
     assert.equal(escalations.length, 1);

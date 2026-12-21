@@ -166,7 +166,7 @@ describe("Routes HTTP Express (webhook, simulateur, admin)", () => {
     }
   });
 
-  it("POST /simulate/message gère le dialogue, l'escalade et la reprise via /admin", async () => {
+  it("POST /simulate/message gère le dialogue et l'escalade sans mettre le chat en pause", async () => {
     const sim1 = await fetch(`${baseUrl}/simulate/message`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -196,22 +196,13 @@ describe("Routes HTTP Express (webhook, simulateur, admin)", () => {
     const listJson = (await escList.json()) as { escalations: Array<{ contactId: string }> };
     assert.equal(listJson.escalations.length, 1);
 
-    const resume = await fetch(`${baseUrl}/admin/conversations/237611223344/resume`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${adminToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ tenantId: "teacher" }),
-    });
-    assert.equal(resume.status, 200);
-
-    const simAfterResume = await fetch(`${baseUrl}/simulate/message`, {
+    // Le chat reste actif même sans appel à /resume
+    const simAfterEsc = await fetch(`${baseUrl}/simulate/message`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ from: "237611223344", text: "Merci !" }),
     });
-    const dAfter = (await simAfterResume.json()) as { status: string };
+    const dAfter = (await simAfterEsc.json()) as { status: string };
     assert.equal(dAfter.status, "replied");
   });
 
